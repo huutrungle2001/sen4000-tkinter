@@ -1,0 +1,836 @@
+---
+title: "Xây dựng Giao diện Tkinter từ Cơ bản đến Đa màn hình"
+subtitle: "Kiến trúc App → Frames → Widgets, cơ chế đổi màn và lắp ghép từng thành phần"
+lang: vi
+---
+
+> *Khi chuyển từ dòng lệnh sang GUI, người dùng có thể bấm bất kỳ nút nào vào bất kỳ lúc nào. Làm sao tổ chức nhiều màn hình gọn gàng mà không rối code?*
+
+Thay vì mở hàng loạt cửa sổ pop-up `Toplevel` cho từng chức năng, một ứng dụng desktop gọn gàng thường dùng mô hình *Single-Window Multi-Frame*: giữ một cửa sổ chính luôn mở và hoán đổi phần nội dung bên trong.
+
+## Tư duy tổng quan: App → Frames → Widgets
+
+### Ba tầng của một ứng dụng GUI
+
+| Tầng | Thành phần | Vai trò chính |
+| :--- | :--- | :--- |
+| 1 | Cửa sổ gốc (`tk.Tk`) | Giữ tiêu đề, kích thước, dữ liệu dùng chung và hàm chuyển màn. |
+| 2 | Màn hình (`ttk.Frame`) | Đại diện cho từng màn độc lập (`HomeScreen`, `SettingsScreen`), tự dựng giao diện và sự kiện riêng. |
+| 3 | Widgets (`Label`, `Entry`, `Button`, `Frame`) | Hiển thị chữ, nhận input, xử lý sự kiện bấm nút và chia bố cục trong màn. |
+
+: Phân cấp ba tầng trong ứng dụng Tkinter.
+
+### Mô hình Single-Window Multi-Frame
+
+Mỗi màn hình được gói vào một `ttk.Frame`. Khi người dùng chuyển trang, cửa sổ chính chỉ việc gỡ `Frame` hiện tại và gắn `Frame` mới vào đúng vị trí đó.
+
+```{=html}
+<div class="gui-nest-wrap">
+  <div class="gui-app-box">
+    <div class="gui-app-bar">
+      <span>App (tk.Tk) — Cửa sổ chính</span>
+      <span class="gui-app-dots">● ● ●</span>
+    </div>
+    <div class="gui-app-body">
+      <div class="gui-frame-box">
+        <div class="gui-frame-title">Frame (ttk.Frame) — Màn hình đang hiển thị</div>
+        <div class="gui-widget-stack">
+          <div class="gui-widget is-label"><span>Label (ttk.Label)</span><span class="gui-role">Hiển thị chữ</span></div>
+          <div class="gui-widget is-entry"><span>Entry (ttk.Entry)</span><span class="gui-role">Ô nhập liệu</span></div>
+          <div class="gui-widget is-button"><span>Button (ttk.Button)</span><span class="gui-role">Bấm xử lý sự kiện</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+```
+
+```{mermaid}
+flowchart LR
+    A["Cửa sổ gốc (tk.Tk)"] --> B["HomeScreen (ttk.Frame)"]
+    B -- "Go to Settings" --> C["SettingsScreen (ttk.Frame)"]
+    C -- "Save / Cancel" --> B
+```
+
+## Tổ chức code và cơ chế đổi màn
+
+### Hai cách tổ chức: OOP (`class App(tk.Tk)`) vs Procedure (hàm rời)
+
+Tkinter không bắt buộc dùng class: bạn có thể tổ chức theo hướng OOP (`class App(tk.Tk)` kết hợp các màn hình `ttk.Frame`) hoặc viết theo hướng Procedure bằng các hàm rời truyền `root, state` qua lại. Từ Mục 3 trở đi, toàn bộ code mẫu và bài tập thống nhất dùng OOP để quản lý dữ liệu và đổi màn gọn hơn.
+
+| Cách viết | Ưu điểm | Nhược điểm |
+| :--- | :--- | :--- |
+| OOP (`class App(tk.Tk)`) | Dữ liệu chung và hàm chuyển màn nằm gọn trên `self` / `master`; mỗi màn là một class riêng dễ tách file, mở rộng và bảo trì. | Cần nắm cơ bản về `class`, `__init__`, `super()` và `self`. |
+| Procedure (hàm rời) | Ít khái niệm ban đầu, viết thẳng bằng hàm nên nhanh gọn với app nhỏ 1–2 màn hình. | Phải truyền `root`, `state` và nhiều widget qua tham số hoặc `lambda`; app nhiều màn dễ rối code. |
+
+: So sánh ưu nhược điểm giữa OOP và Procedure trong Tkinter.
+
+::: {.panel-tabset}
+
+#### OOP (`class App(tk.Tk)` + `main()`)
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">02_oop_app.py</span><div class="code-frame-actions"><a class="download-btn" href="code/02_oop_app.py" download="02_oop_app.py">Tải code mẫu</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import ttk
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("OOP")
+        self.geometry("480x300")
+        self.username = "Student"
+
+        self.current_frame = None
+        self.show_home()
+
+    def switch_frame(self, frame):
+        if self.current_frame is not None:
+            self.current_frame.destroy()
+        self.current_frame = frame
+        self.current_frame.pack()
+
+    def show_home(self):
+        self.switch_frame(HomeScreen(self))
+
+    def show_settings(self):
+        self.switch_frame(SettingsScreen(self))
+
+
+class HomeScreen(ttk.Frame):
+    def __init__(self, master):
+        super().__init__(master)
+        ttk.Label(self, text=f"Home Screen - Hello {master.username}").pack()
+        ttk.Button(self, text="Go to Settings", command=master.show_settings).pack()
+        ttk.Button(self, text="Exit", command=master.destroy).pack()
+
+
+class SettingsScreen(ttk.Frame):
+    def __init__(self, master):
+        super().__init__(master)
+        ttk.Label(self, text="Settings Screen").pack()
+        self.name_entry = ttk.Entry(self)
+        self.name_entry.insert(0, master.username)
+        self.name_entry.pack()
+
+        ttk.Button(self, text="Save & Back", command=self.save_name).pack()
+        ttk.Button(self, text="Cancel", command=master.show_home).pack()
+
+    def save_name(self):
+        new_name = self.name_entry.get().strip()
+        if new_name:
+            self.master.username = new_name
+        self.master.show_home()
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+
+#### Procedure (`main()` + hàm rời)
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">01_procedural_app.py</span><div class="code-frame-actions"><a class="download-btn" href="code/01_procedural_app.py" download="01_procedural_app.py">Tải code mẫu</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import ttk
+
+
+def switch_frame(state, new_frame):
+    if state["current_frame"] is not None:
+        state["current_frame"].destroy()
+    state["current_frame"] = new_frame
+    state["current_frame"].pack()
+
+
+def show_home(root, state):
+    frame = ttk.Frame(root)
+    ttk.Label(frame, text=f"Home Screen - Hello {state['username']}").pack()
+    ttk.Button(
+        frame, text="Go to Settings", command=lambda: show_settings(root, state)
+    ).pack()
+    ttk.Button(frame, text="Exit", command=root.destroy).pack()
+    switch_frame(state, frame)
+
+
+def save_name(root, state, name_entry):
+    new_name = name_entry.get().strip()
+    if new_name:
+        state["username"] = new_name
+    show_home(root, state)
+
+
+def show_settings(root, state):
+    frame = ttk.Frame(root)
+    ttk.Label(frame, text="Settings Screen").pack()
+    name_entry = ttk.Entry(frame)
+    name_entry.insert(0, state["username"])
+    name_entry.pack()
+
+    ttk.Button(
+        frame, text="Save & Back", command=lambda: save_name(root, state, name_entry)
+    ).pack()
+    ttk.Button(frame, text="Cancel", command=lambda: show_home(root, state)).pack()
+    switch_frame(state, frame)
+
+
+def main():
+    root = tk.Tk()
+    root.title("Procedure")
+    root.geometry("480x300")
+
+    state = {"current_frame": None, "username": "Student"}
+    show_home(root, state)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+:::
+
+### Quan hệ cha–con `master` và `self`
+
+Mọi widget trong Tkinter đều phải gắn vào một khung chứa cha gọi là `master`. Trong chuỗi lồng nhau `app` $\rightarrow$ `HomeScreen` $\rightarrow$ `box` $\rightarrow$ `Label`, mỗi màn nhận `master` từ bên ngoài và truyền vào `super().__init__(master)`. Nhờ thuộc tính `self.master` trỏ ngược về `App`, bất kỳ màn hình nào cũng đọc được dữ liệu chung (như `self.master.username`) và gọi được hàm chuyển màn.
+
+### Cơ chế `switch_frame()` và lỗi trắng màn
+
+Phương thức `switch_frame(frame)` thực hiện ba bước: kiểm tra nếu `self.current_frame` đang tồn tại thì gọi `.destroy()` để dọn sạch màn cũ, gán `self.current_frame = frame`, rồi gọi `.pack()` để đưa màn mới lên cửa sổ. Cách *tạo mới và hủy cũ* này giúp giao diện luôn sạch và tự làm mới dữ liệu mỗi lần chuyển màn.
+
+::: {.callout-warning title="Hai lỗi khiến màn hình trắng trơn"}
+1. Tạo `Frame` con (`box = ttk.Frame(self)`) và đặt widget vào trong, nhưng quên gọi `box.pack()` nên toàn bộ khối bên trong vô hình.
+2. Quên kiểm tra điều kiện `None` khi màn hình dùng chung cho trạng thái chưa đăng nhập (ví dụ đọc `account.username` khi `account` đang là `None`).
+:::
+
+## Xây lắp từng phần nhỏ (Building Blocks)
+
+Mỗi mục dưới đây gồm một ví dụ chạy được ngay (`example_3_*`) và một khung bài tập OOP riêng (`exercise_3_*`) để bạn tải về hoàn thiện phần `# TODO`.
+
+### Cửa sổ gốc (`tk.Tk`) và khung chứa (`ttk.Frame`)
+
+`App(tk.Tk)` đại diện cho cửa sổ chính, còn `ttk.Frame` là khung rỗng dùng để gom nhóm widget hoặc làm vỏ cho một màn hình.
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">example_3_1_window_frame.py</span><div class="code-frame-actions"><a class="download-btn" href="code/example_3_1_window_frame.py" download="example_3_1_window_frame.py">Tải code mẫu</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import ttk
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("Window and Frame")
+        self.geometry("400x250")
+
+        box = ttk.Frame(self)
+        ttk.Label(box, text="Inside a ttk.Frame").pack()
+        box.pack()
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+
+::: {.callout-tip title="Bài tập 3.1"}
+Tạo `class App(tk.Tk)` có tiêu đề `"My First App"` và kích thước `"450x300"`, bên trong tạo hai `ttk.Frame` con (`header_frame`, `body_frame`) mỗi khung chứa một `ttk.Label`.
+:::
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">exercise_3_1_window_frame.py</span><div class="code-frame-actions"><a class="download-btn" href="code/exercise_3_1_window_frame.py" download="exercise_3_1_window_frame.py">Tải bài tập</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import ttk
+
+
+# TODO 1: Tạo class App(tk.Tk):
+# - Trong __init__(self), gọi super().__init__()
+# - Đặt tiêu đề "My First App" và kích thước "450x300"
+# - Tạo 2 ttk.Frame con (header_frame và body_frame) gắn vào self
+# - Đặt 1 ttk.Label vào mỗi frame và gọi .pack() cho cả frame lẫn label
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+
+### Hiển thị chữ động với `ttk.Label`
+
+`ttk.Label` hiển thị văn bản tĩnh trên màn hình và có thể đổi nội dung bất kỳ lúc nào qua `.config(text=...)`.
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">example_3_2_label.py</span><div class="code-frame-actions"><a class="download-btn" href="code/example_3_2_label.py" download="example_3_2_label.py">Tải code mẫu</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import ttk
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("Label Example")
+        self.geometry("360x200")
+
+        self.status_label = ttk.Label(self, text="Status: Ready")
+        self.status_label.pack()
+
+        ttk.Button(self, text="Start", command=self.set_running).pack()
+
+    def set_running(self):
+        self.status_label.config(text="Status: Running...")
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+
+::: {.callout-tip title="Bài tập 3.2"}
+Tạo `class App(tk.Tk)` quản lý bộ đếm `self.count`, nhãn `self.count_label`, hai nút `+1` / `Reset` cùng hai phương thức `increase()` và `reset()`.
+:::
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">exercise_3_2_label.py</span><div class="code-frame-actions"><a class="download-btn" href="code/exercise_3_2_label.py" download="exercise_3_2_label.py">Tải bài tập</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import ttk
+
+
+# TODO 1: Tạo class App(tk.Tk):
+# - Trong __init__(self), đặt title "Counter Label", geometry "360x200"
+# - Tạo self.count = 0 và self.count_label hiển thị "Count: 0"
+# - Tạo 2 nút "+1" (gọi self.increase) và "Reset" (gọi self.reset)
+# TODO 2: Viết method increase(self) tăng self.count lên 1 và cập nhật self.count_label bằng .config(...)
+# TODO 3: Viết method reset(self) đưa self.count về 0 và cập nhật lại self.count_label
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+
+### Nhập liệu & sự kiện với `ttk.Entry` và `ttk.Button`
+
+Đọc nội dung người dùng gõ bằng `.get()`, xóa trắng ô nhập bằng `.delete(0, tk.END)`, và gắn sự kiện cho nút qua `command=self.ten_ham` (không có dấu `()`, hoặc bọc `lambda:` nếu cần truyền tham số).
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">example_3_3_entry_button.py</span><div class="code-frame-actions"><a class="download-btn" href="code/example_3_3_entry_button.py" download="example_3_3_entry_button.py">Tải code mẫu</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import ttk
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("Entry and Button")
+        self.geometry("400x220")
+
+        self.name_entry = ttk.Entry(self)
+        self.name_entry.pack()
+
+        self.output_label = ttk.Label(self, text="")
+        self.output_label.pack()
+
+        ttk.Button(self, text="Say Hello", command=lambda: self.greet("Hello")).pack()
+        ttk.Button(
+            self, text="Say Welcome", command=lambda: self.greet("Welcome")
+        ).pack()
+
+    def greet(self, prefix):
+        name = self.name_entry.get().strip()
+        if name:
+            self.output_label.config(text=f"{prefix}, {name}!")
+            self.name_entry.delete(0, tk.END)
+        else:
+            self.output_label.config(text="Please enter a name.")
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+
+::: {.callout-tip title="Bài tập 3.3"}
+Tạo `class App(tk.Tk)` có ô nhập `self.num_entry`, nhãn `self.result_label`, nút `Calculate x2` và phương thức `calculate_double()` đọc số, ép `float`, nhân đôi rồi xóa ô nhập.
+:::
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">exercise_3_3_entry_button.py</span><div class="code-frame-actions"><a class="download-btn" href="code/exercise_3_3_entry_button.py" download="exercise_3_3_entry_button.py">Tải bài tập</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import ttk
+
+
+# TODO 1: Tạo class App(tk.Tk):
+# - Trong __init__(self), đặt title "Double Number", geometry "380x220"
+# - Tạo self.num_entry (ttk.Entry), self.result_label ("Result: -"), và nút "Calculate x2"
+# TODO 2: Viết method calculate_double(self):
+# - Đọc chuỗi từ self.num_entry.get(), dùng try/except ValueError để ép float()
+# - Nếu hợp lệ thì nhân 2, hiện kết quả lên self.result_label và xóa ô nhập bằng .delete(0, tk.END)
+# - Nếu lỗi định dạng thì hiện thông báo lỗi lên self.result_label
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+
+### Bố cục với `pack()` và `grid()`
+
+| Phương pháp | Cách xếp | Căn lề mặc định |
+| :--- | :--- | :--- |
+| `pack()` | Xếp nối tiếp theo thứ tự gọi lệnh (mặc định từ trên xuống; thêm `side="left"` để xếp ngang) | Căn giữa ngang, dính mép trên (*top-center*) |
+| `grid()` | Xếp theo tọa độ `row`, `column` | Widget nằm giữa ô, cả khối bám góc trên-trái |
+
+Không gọi lẫn `.pack()` và `.grid()` trực tiếp trong cùng một `master`. Muốn dùng `grid()` cho form bên trong một màn đang dùng `pack()`, hãy bọc phần `grid()` vào một `ttk.Frame` con rồi `.pack()` khung đó.
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">example_3_4_pack_grid.py</span><div class="code-frame-actions"><a class="download-btn" href="code/example_3_4_pack_grid.py" download="example_3_4_pack_grid.py">Tải code mẫu</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import ttk
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("Combining pack and grid")
+        self.geometry("420x240")
+
+        screen = FormScreen(self)
+        screen.pack()
+
+
+class FormScreen(ttk.Frame):
+    def __init__(self, master):
+        super().__init__(master)
+        ttk.Label(self, text="Login Form").pack()
+
+        form_frame = ttk.Frame(self)
+        form_frame.pack()
+
+        ttk.Label(form_frame, text="Username:").grid(row=0, column=0)
+        ttk.Entry(form_frame).grid(row=0, column=1)
+
+        ttk.Label(form_frame, text="Password:").grid(row=1, column=0)
+        ttk.Entry(form_frame).grid(row=1, column=1)
+
+        ttk.Button(form_frame, text="Submit").grid(row=2, column=0, columnspan=2)
+
+        bar_frame = ttk.Frame(self)
+        bar_frame.pack()
+        ttk.Button(bar_frame, text="Back").pack(side="left")
+        ttk.Button(bar_frame, text="Exit", command=master.destroy).pack(side="left")
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+
+::: {.callout-tip title="Bài tập 3.4"}
+Tạo `class App(tk.Tk)` và `class ProfileScreen(ttk.Frame)`: dùng `.pack()` cho tiêu đề `"Student Profile"`, bọc form 3 dòng (`Full Name`, `Email`, `Major`) bằng `.grid()` trong `form_frame`, và xếp 2 nút `Save` / `Clear` nằm ngang trong `action_frame`.
+:::
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">exercise_3_4_pack_grid.py</span><div class="code-frame-actions"><a class="download-btn" href="code/exercise_3_4_pack_grid.py" download="exercise_3_4_pack_grid.py">Tải bài tập</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import ttk
+
+
+# TODO 1: Tạo class App(tk.Tk):
+# - Đặt title "Profile Form", geometry "420x260"
+# - Khởi tạo ProfileScreen(self) và gọi .pack()
+
+# TODO 2: Tạo class ProfileScreen(ttk.Frame):
+# - Trong __init__(self, master), gọi super().__init__(master)
+# - Thêm tiêu đề "Student Profile" dùng .pack() trực tiếp lên self
+# - Tạo form_frame = ttk.Frame(self), dùng .grid() xếp 3 dòng:
+#   "Full Name:", "Email:", "Major:" (mỗi dòng gồm Label ở cột 0 và Entry ở cột 1)
+# - Tạo action_frame = ttk.Frame(self), xếp 2 nút "Save" và "Clear" nằm ngang (side="left")
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+
+### Hộp thoại thông báo `messagebox`
+
+`messagebox` cung cấp sẵn các cửa sổ bật lên để báo thông tin (`showinfo`), báo lỗi (`showerror`) và hỏi xác nhận trước thao tác quan trọng (`askyesno`).
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">example_3_5_messagebox.py</span><div class="code-frame-actions"><a class="download-btn" href="code/example_3_5_messagebox.py" download="example_3_5_messagebox.py">Tải code mẫu</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("Messagebox Demo")
+        self.geometry("360x200")
+
+        ttk.Button(self, text="Info", command=self.show_info).pack()
+        ttk.Button(self, text="Error", command=self.show_error).pack()
+        ttk.Button(self, text="Quit", command=self.ask_quit).pack()
+
+    def show_info(self):
+        messagebox.showinfo("Info", "Saved successfully!")
+
+    def show_error(self):
+        messagebox.showerror("Error", "Invalid input value.")
+
+    def ask_quit(self):
+        if messagebox.askyesno("Confirm", "Do you want to exit?"):
+            self.destroy()
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+
+::: {.callout-tip title="Bài tập 3.5"}
+Tạo `class App(tk.Tk)` có ô nhập `self.age_entry`, nút `Check` và phương thức `check_age()` kiểm tra số nguyên không âm để bật `showinfo` hoặc `showerror`.
+:::
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">exercise_3_5_messagebox.py</span><div class="code-frame-actions"><a class="download-btn" href="code/exercise_3_5_messagebox.py" download="exercise_3_5_messagebox.py">Tải bài tập</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+
+# TODO 1: Tạo class App(tk.Tk):
+# - Đặt title "Age Validator", geometry "360x200"
+# - Tạo Label "Enter your age:", self.age_entry (ttk.Entry), và nút "Check"
+# TODO 2: Viết method check_age(self):
+# - Lấy self.age_entry.get().strip(), ép int trong try/except ValueError
+# - Nếu không phải số hoặc age < 0 -> gọi messagebox.showerror(...)
+# - Nếu hợp lệ -> gọi messagebox.showinfo(...)
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+
+### Vẽ lại danh sách động bằng `Label` (`winfo_children()`)
+
+Khi chưa dùng bảng `Treeview`, cách đơn giản nhất để in một danh sách lên giao diện là đặt tất cả các `ttk.Label` vào một khung `result_frame` riêng. Trước mỗi lần vẽ lại, duyệt qua `result_frame.winfo_children()` để `.destroy()` các nhãn cũ tránh bị nối dài.
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">example_3_6_dynamic_list.py</span><div class="code-frame-actions"><a class="download-btn" href="code/example_3_6_dynamic_list.py" download="example_3_6_dynamic_list.py">Tải code mẫu</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import ttk
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("Dynamic Label List")
+        self.geometry("420x320")
+        self.notes = ["Buy milk", "Review Tkinter Frames", "Finish homework"]
+
+        top_frame = ttk.Frame(self)
+        top_frame.pack()
+        self.note_entry = ttk.Entry(top_frame)
+        self.note_entry.pack(side="left")
+
+        ttk.Button(top_frame, text="Add", command=self.add_note).pack(side="left")
+        ttk.Button(top_frame, text="Clear", command=self.clear_notes).pack(side="left")
+
+        self.result_frame = ttk.Frame(self)
+        self.result_frame.pack()
+        self.render_notes()
+
+    def render_notes(self):
+        for widget in self.result_frame.winfo_children():
+            widget.destroy()
+
+        if not self.notes:
+            ttk.Label(self.result_frame, text="No notes yet.").pack(anchor="w")
+            return
+
+        for idx, text in enumerate(self.notes, start=1):
+            ttk.Label(self.result_frame, text=f"{idx}. {text}").pack(anchor="w")
+
+    def add_note(self):
+        text = self.note_entry.get().strip()
+        if text:
+            self.notes.append(text)
+            self.note_entry.delete(0, tk.END)
+            self.render_notes()
+
+    def clear_notes(self):
+        self.notes.clear()
+        self.render_notes()
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+
+::: {.callout-tip title="Bài tập 3.6"}
+Tạo `class App(tk.Tk)` lưu danh sách `self.notes`, thanh tìm kiếm và hai phương thức `render_list()` / `search_notes()` để lọc không phân biệt hoa/thường rồi vẽ lại `self.result_frame`.
+:::
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">exercise_3_6_dynamic_list.py</span><div class="code-frame-actions"><a class="download-btn" href="code/exercise_3_6_dynamic_list.py" download="exercise_3_6_dynamic_list.py">Tải bài tập</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import ttk
+
+
+# TODO 1: Tạo class App(tk.Tk):
+# - Đặt title "Searchable Notes", geometry "440x320"
+# - Khởi tạo self.notes = ["Learn pack and grid", "Build HomeScreen", "Practice Python loops"]
+# - Tạo top_frame gồm self.search_entry, nút "Search" (gọi self.search_notes), nút "Show All"
+# - Tạo self.result_frame và gọi self.render_list(self.notes)
+# TODO 2: Viết method render_list(self, items):
+# - Xóa widget cũ trong self.result_frame bằng winfo_children()
+# - Nếu items rỗng thì in "No match found.", ngược lại in từng dòng bằng ttk.Label
+# TODO 3: Viết method search_notes(self):
+# - Lấy keyword từ self.search_entry.get().strip().lower()
+# - Lọc các phần tử trong self.notes chứa keyword rồi gọi self.render_list(filtered)
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+
+## Tổng hợp lắp ghép: Mini-App đa màn hình
+
+Ở phần cuối, ta ghép toàn bộ kiến thức từ Mục 1–3 thành một *Simple Task App* gồm hai màn hình (`WelcomeScreen` $\leftrightarrow$ `TaskScreen`) chia sẻ chung danh sách `self.tasks` trên `App`.
+
+::: {.callout-tip title="Bài tập tổng hợp"}
+Từ khung `04_mini_app_starter.py`, tự xây dựng 3 class `App(tk.Tk)`, `WelcomeScreen(ttk.Frame)` và `TaskScreen(ttk.Frame)` gồm điều hướng qua `switch_frame()`, form thêm việc (`Entry` + `Add`), nút `Remove Last` dùng `.pop()` (kèm `messagebox` nếu rỗng) và `render_tasks()` in danh sách bằng `ttk.Label`.
+:::
+
+::: {.panel-tabset}
+
+### Khung bài tập (`04_mini_app_starter.py`)
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">04_mini_app_starter.py</span><div class="code-frame-actions"><a class="download-btn" href="code/04_mini_app_starter.py" download="04_mini_app_starter.py">Tải bài tập</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+
+# TODO 1: Tạo class App(tk.Tk):
+# - Đặt title "Simple Task App", geometry "500x340"
+# - Khởi tạo self.tasks = ["Read lecture notes", "Practice Tkinter"] và self.current_frame = None
+# - Viết các method switch_frame(self, frame), show_welcome(self), show_tasks(self)
+# - Gọi self.show_welcome() khi khởi tạo
+
+# TODO 2: Tạo class WelcomeScreen(ttk.Frame):
+# - Hiển thị Label chào mừng, nút "Open Tasks" (gọi master.show_tasks) và nút "Exit" (gọi master.destroy)
+
+# TODO 3: Tạo class TaskScreen(ttk.Frame):
+# - Tạo thanh nhập task gồm Entry + nút "Add", nút "Remove Last" (dùng .pop() và báo messagebox nếu rỗng), nút "Back"
+# - Tạo self.result_frame và các method render_tasks(self), add_task(self), remove_last(self)
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+
+### Lời giải tham khảo (`04_mini_app_solution.py`)
+
+::: {.code-frame}
+<div class="code-frame-header"><span class="code-frame-title">04_mini_app_solution.py</span><div class="code-frame-actions"><a class="download-btn" href="code/04_mini_app_solution.py" download="04_mini_app_solution.py">Tải lời giải</a></div></div>
+
+```python
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("Simple Task App")
+        self.geometry("500x340")
+        self.tasks = ["Read lecture notes", "Practice Tkinter"]
+
+        self.current_frame = None
+        self.show_welcome()
+
+    def switch_frame(self, frame):
+        if self.current_frame is not None:
+            self.current_frame.destroy()
+        self.current_frame = frame
+        self.current_frame.pack()
+
+    def show_welcome(self):
+        self.switch_frame(WelcomeScreen(self))
+
+    def show_tasks(self):
+        self.switch_frame(TaskScreen(self))
+
+
+class WelcomeScreen(ttk.Frame):
+    def __init__(self, master):
+        super().__init__(master)
+        box = ttk.Frame(self)
+        box.pack()
+        ttk.Label(box, text="Welcome to Task Manager").pack()
+        ttk.Label(box, text=f"Current tasks: {len(master.tasks)}").pack()
+        ttk.Button(box, text="Open Tasks", command=master.show_tasks).pack()
+        ttk.Button(box, text="Exit", command=master.destroy).pack()
+
+
+class TaskScreen(ttk.Frame):
+    def __init__(self, master):
+        super().__init__(master)
+        ttk.Label(self, text="Your Tasks").pack()
+
+        bar = ttk.Frame(self)
+        bar.pack()
+        self.task_entry = ttk.Entry(bar)
+        self.task_entry.pack(side="left")
+        ttk.Button(bar, text="Add", command=self.add_task).pack(side="left")
+        ttk.Button(bar, text="Remove Last", command=self.remove_last).pack(side="left")
+        ttk.Button(bar, text="Back", command=master.show_welcome).pack(side="left")
+
+        self.result_frame = ttk.Frame(self)
+        self.result_frame.pack()
+        self.render_tasks()
+
+    def render_tasks(self):
+        for widget in self.result_frame.winfo_children():
+            widget.destroy()
+        if not self.master.tasks:
+            ttk.Label(self.result_frame, text="No tasks remaining.").pack(anchor="w")
+            return
+        for idx, task in enumerate(self.master.tasks, start=1):
+            ttk.Label(self.result_frame, text=f"{idx}. {task}").pack(anchor="w")
+
+    def add_task(self):
+        text = self.task_entry.get().strip()
+        if not text:
+            messagebox.showerror("Error", "Task name cannot be empty.")
+            return
+        self.master.tasks.append(text)
+        self.task_entry.delete(0, tk.END)
+        self.render_tasks()
+
+    def remove_last(self):
+        if not self.master.tasks:
+            messagebox.showinfo("Info", "Task list is already empty.")
+            return
+        self.master.tasks.pop()
+        self.render_tasks()
+
+
+def main():
+    app = App()
+    app.mainloop()
+
+
+if __name__ == "__main__":
+    main()
+```
+:::
+
+:::
+

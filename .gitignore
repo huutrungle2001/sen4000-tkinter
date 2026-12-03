@@ -1,0 +1,6 @@
+_site/
+.quarto/
+_publish.yml
+.DS_Store
+__pycache__/
+lesson_summary_and_homework_guide.pdf

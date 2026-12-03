@@ -1,0 +1,65 @@
+project:
+  type: website
+  output-dir: _site
+  render:
+    - index.qmd
+  resources:
+    - code/*.py
+
+website:
+  title: "SEN4000 — Tkinter GUI"
+  navbar:
+    left:
+      - href: index.qmd
+        text: "Hướng dẫn Tkinter GUI"
+    right:
+      - text: "02_oop_app.py"
+        href: code/02_oop_app.py
+      - text: "01_procedural_app.py"
+        href: code/01_procedural_app.py
+  sidebar:
+    style: docked
+    search: true
+    contents:
+      - text: "Tkinter GUI Cơ bản"
+        href: index.qmd
+      - section: "Tổ chức App & Đổi màn"
+        contents:
+          - text: "02_oop_app.py"
+            href: code/02_oop_app.py
+          - text: "01_procedural_app.py"
+            href: code/01_procedural_app.py
+      - section: "Code mẫu từng Widget"
+        contents:
+          - text: "3.1 Window & Frame"
+            href: code/example_3_1_window_frame.py
+          - text: "3.2 Label"
+            href: code/example_3_2_label.py
+          - text: "3.3 Entry & Button"
+            href: code/example_3_3_entry_button.py
+          - text: "3.4 pack() & grid()"
+            href: code/example_3_4_pack_grid.py
+          - text: "3.5 messagebox"
+            href: code/example_3_5_messagebox.py
+          - text: "3.6 Dynamic Label List"
+            href: code/example_3_6_dynamic_list.py
+      - section: "Mini-App tổng hợp"
+        contents:
+          - text: "04_mini_app_starter.py"
+            href: code/04_mini_app_starter.py
+          - text: "04_mini_app_solution.py"
+            href: code/04_mini_app_solution.py
+
+format:
+  html:
+    theme: cosmo
+    monofont: "Monaco"
+    css: styles.css
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    code-copy: true
+    code-overflow: wrap
+    highlight-style: github
+    smooth-scroll: true
+
