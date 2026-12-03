@@ -4,3 +4,6 @@ _publish.yml
 .DS_Store
 __pycache__/
 lesson_summary_and_homework_guide.pdf
+
+/.quarto/
+**/*.quarto_ipynb
